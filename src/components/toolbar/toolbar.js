@@ -10,7 +10,10 @@ const TOOLS = [
   { id: 'picker', name: 'Pick', key: 'I', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3M9.5 3.5l3 3-6.5 6.5H3v-3l6.5-6.5z"/></svg>' },
   { id: 'line', name: 'Line', key: 'L', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 13L13 3"/></svg>' },
   { id: 'rect', name: 'Rect', key: 'R', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3" y="3.5" width="10" height="9" rx="1"/></svg>' },
-  { id: 'circle', name: 'Circle', key: 'C', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5"/></svg>' }
+  { id: 'circle', name: 'Circle', key: 'C', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5"/></svg>' },
+  { id: 'box-select', name: 'Box', key: 'M', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.5 2"><rect x="2.5" y="2.5" width="11" height="11"/></svg>' },
+  { id: 'lasso', name: 'Lasso', key: 'Q', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2.2 1.8"><path d="M3 7c0-3 3-4.5 6-4s4.5 2.5 4 5.5-3.5 4-6.5 3.5S3 10 3 7z"/></svg>' },
+  { id: 'move', name: 'Move', key: 'V', icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6l-2 2 2 2M12 6l2 2-2 2"/></svg>' }
 ];
 
 export function createToolbar() {
@@ -54,6 +57,11 @@ export function createToolbar() {
       <div class="rail-section">
         <div class="section-label">Tools</div>
         <div class="tool-grid">${toolButtons}</div>
+        <div class="clip-row">
+          <button type="button" class="btn btn--sm" data-clip="copy" title="Copy selection (Ctrl+C)">Copy</button>
+          <button type="button" class="btn btn--sm" data-clip="cut" title="Cut selection (Ctrl+X)">Cut</button>
+          <button type="button" class="btn btn--sm" data-clip="paste" title="Paste (Ctrl+V)">Paste</button>
+        </div>
       </div>
 
       <div class="rail-section">
@@ -101,6 +109,11 @@ export function createToolbar() {
     const toolBtn = e.target.closest('[data-tool]');
     if (toolBtn) {
       store.patch({ tool: toolBtn.dataset.tool }, 'ui:change');
+      return;
+    }
+    const clipBtn = e.target.closest('[data-clip]');
+    if (clipBtn) {
+      bus.emit('clipboard:action', clipBtn.dataset.clip);
       return;
     }
     const swatch = e.target.closest('[data-color]');

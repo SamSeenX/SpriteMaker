@@ -1,0 +1,79 @@
+.layers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.layers-btns {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.layers-btns .btn--xs {
+  padding: 2px 5px;
+  font-size: 11px;
+}
+
+.layers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.layer-row:hover {
+  background: var(--surface-hover);
+  border-color: var(--muted);
+}
+
+.layer-row.is-active {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.layer-eye {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.layer-eye.is-on {
+  color: var(--accent);
+}
+
+.layer-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clip-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.clip-row .btn--sm {
+  padding: 4px 4px;
+  font-size: 11px;
+}

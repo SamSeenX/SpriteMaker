@@ -89,6 +89,39 @@
   border-radius: 2px;
 }
 
+.frame-card.is-muted .frame-thumb {
+  opacity: 0.3;
+  filter: grayscale(0.7);
+}
+
+.frame-toggle {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: rgba(17, 19, 23, 0.88);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.frame-toggle.is-on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.frame-toggle:hover {
+  background: var(--surface-hover);
+}
+
 /* Canvas status bar refinements */
 .status-left {
   display: flex;

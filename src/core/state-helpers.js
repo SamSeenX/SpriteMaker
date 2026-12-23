@@ -1,3 +1,7 @@
+import { createEmptyPixels, createLayer, ensureFrameLayers } from '../utils/composite.js';
+
+export { createEmptyPixels, createLayer };
+
 const MAX_SIZE = 128;
 const MIN_SIZE = 1;
 
@@ -11,21 +15,25 @@ export function clampFrameSize(val) {
   return clamp(n, MIN_SIZE, MAX_SIZE);
 }
 
-export function createEmptyPixels(width, height) {
-  return new Array(width * height).fill('');
-}
-
-export function createFrame(width, height, pixels = null) {
+export function createFrame(width, height, pixels = null, enabled = true, layers = null) {
   const id = `f_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const data =
-    Array.isArray(pixels) && pixels.length === width * height
-      ? pixels.slice()
-      : createEmptyPixels(width, height);
-  return { id, pixels: data };
+  const frameLayers = Array.isArray(layers) && layers.length > 0
+    ? ensureFrameLayers({ layers }, width, height)
+    : [createLayer(width, height, 'Layer 1', pixels, true)];
+  return { id, enabled: enabled !== false, layers: frameLayers };
 }
 
 export function cloneFrames(frames) {
-  return frames.map((f) => ({ id: f.id, pixels: f.pixels.slice() }));
+  return frames.map((f) => ({
+    id: f.id,
+    enabled: f.enabled !== false,
+    layers: f.layers.map((l) => ({
+      id: l.id,
+      name: l.name,
+      visible: l.visible !== false,
+      pixels: l.pixels.slice()
+    }))
+  }));
 }
 
 export function resizeFramePixels(pixels, oldW, oldH, newW, newH) {
@@ -41,18 +49,9 @@ export function resizeFramePixels(pixels, oldW, oldH, newW, newH) {
 }
 
 export const DEFAULT_PALETTE = [
-  '#e6edf3',
-  '#8b949e',
-  '#1f242c',
-  '#000000',
-  '#4f9cf9',
-  '#3fb950',
-  '#f0883e',
-  '#f85149',
-  '#f2cc60',
-  '#bc8cff',
-  '#56d4dd',
-  '#ff9bce'
+  '#e6edf3', '#8b949e', '#1f242c', '#000000',
+  '#4f9cf9', '#3fb950', '#f0883e', '#f85149',
+  '#f2cc60', '#bc8cff', '#56d4dd', '#ff9bce'
 ];
 
 export function createStarterFrame(width, height) {
@@ -61,14 +60,10 @@ export function createStarterFrame(width, height) {
     const cx = Math.floor(width / 2);
     const cy = Math.floor(height / 2);
     const put = (x, y, c) => {
-      if (x >= 0 && y >= 0 && x < width && y < height) {
-        pixels[y * width + x] = c;
-      }
+      if (x >= 0 && y >= 0 && x < width && y < height) pixels[y * width + x] = c;
     };
     for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -2; dx <= 2; dx++) {
-        put(cx + dx, cy + dy, '#4f9cf9');
-      }
+      for (let dx = -2; dx <= 2; dx++) put(cx + dx, cy + dy, '#4f9cf9');
     }
     put(cx - 1, cy - 1, '#e6edf3');
     put(cx + 1, cy - 1, '#e6edf3');
@@ -76,5 +71,5 @@ export function createStarterFrame(width, height) {
     put(cx, cy + 1, '#1f242c');
     put(cx + 1, cy + 1, '#1f242c');
   }
-  return createFrame(width, height, pixels);
+  return createFrame(width, height, pixels, true);
 }

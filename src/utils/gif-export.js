@@ -1,4 +1,5 @@
 import { toHex6 } from './sheet-io.js';
+import { compositeFramePixels } from './composite.js';
 
 function pushStr(out, str) {
   for (let i = 0; i < str.length; i++) out.push(str.charCodeAt(i));
@@ -52,7 +53,8 @@ export function exportAnimatedGif(frames, width, height, fps = 8, scale = 2, nam
   const paletteMap = new Map();
   const rgbList = [[0, 0, 0]];
   for (const frame of frames) {
-    for (const col of frame.pixels) {
+    const px = compositeFramePixels(frame, width, height);
+    for (const col of px) {
       if (!col) continue;
       const key = toHex6(col);
       if (!paletteMap.has(key) && rgbList.length < 256) {
@@ -99,10 +101,11 @@ export function exportAnimatedGif(frames, width, height, fps = 8, scale = 2, nam
     pushU16(out, h);
     out.push(0);
 
+    const px = compositeFramePixels(frame, width, height);
     const indices = new Uint8Array(w * h);
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
-        const col = frame.pixels[y * width + x];
+        const col = px[y * width + x];
         const idx = col ? (paletteMap.get(toHex6(col)) || 0) : 0;
         for (let sy = 0; sy < s; sy++) {
           const rowOff = (y * s + sy) * w + x * s;

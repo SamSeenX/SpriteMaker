@@ -118,7 +118,9 @@ export function openExportSheetModal() {
       const parsed = JSON.parse(await file.text());
       const w = Number(parsed.width) || 16;
       const h = Number(parsed.height) || 16;
-      const frames = Array.isArray(parsed.frames) ? parsed.frames.map((f) => createFrame(w, h, f.pixels)) : [];
+      const frames = Array.isArray(parsed.frames)
+        ? parsed.frames.map((f) => createFrame(w, h, f.pixels, f.enabled !== false, f.layers))
+        : [];
       if (!frames.length) throw new Error('Project file has no frames.');
       store.replaceProject(w, h, frames, parsed.sheetLayout || null);
       if (parsed.fps) store.patch({ fps: parsed.fps }, 'ui:change');

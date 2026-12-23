@@ -1,3 +1,5 @@
+import { compositeFramePixels } from './composite.js';
+
 export function getMirroredCoords(x, y, width, height, mirrorX, mirrorY) {
   const coords = [{ x, y }];
   if (mirrorX) coords.push({ x: width - 1 - x, y });
@@ -64,10 +66,13 @@ export function hexWithAlpha(hex, alphaPct = 100) {
 export function extractPalette(frames, maxColors = 16) {
   const counts = new Map();
   frames.forEach((f) => {
-    f.pixels.forEach((col) => {
-      if (!col || col.startsWith('rgba(')) return;
-      const key = col.toLowerCase();
-      counts.set(key, (counts.get(key) || 0) + 1);
+    const groups = Array.isArray(f.layers) ? f.layers.map((l) => l.pixels) : [f.pixels || []];
+    groups.forEach((px) => {
+      px.forEach((col) => {
+        if (!col || col.startsWith('rgba(')) return;
+        const key = col.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+      });
     });
   });
   return Array.from(counts.entries())
@@ -78,11 +83,12 @@ export function extractPalette(frames, maxColors = 16) {
 
 export function drawFrameToContext(ctx, frame, width, height, scale = 1, alpha = 1) {
   if (!frame) return;
+  const pixels = compositeFramePixels(frame, width, height);
   ctx.save();
   ctx.globalAlpha = alpha;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const col = frame.pixels[y * width + x];
+      const col = pixels[y * width + x];
       if (!col) continue;
       ctx.fillStyle = col;
       ctx.fillRect(x * scale, y * scale, scale, scale);
