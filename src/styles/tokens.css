@@ -1,0 +1,19 @@
+:root {
+  /* Compact 5-color studio palette */
+  --bg: #111317;
+  --surface: #1a1d24;
+  --border: #2a2f3a;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #4f9cf9;
+
+  --surface-hover: #232730;
+  --checker-a: #1e222a;
+  --checker-b: #161920;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+}

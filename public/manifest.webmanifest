@@ -1,0 +1,16 @@
+{
+  "name": "SpriteMaker",
+  "short_name": "SpriteMaker",
+  "description": "Minimalistic pixel art sprite maker, editor, and animation previewer.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#111317",
+  "theme_color": "#111317",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
