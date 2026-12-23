@@ -1,8 +1,10 @@
 import { bus } from '../../core/event-bus.js';
 import { store } from '../../core/store.js';
 import { clamp } from '../../core/state-helpers.js';
+import { compositeFramePixels } from '../../utils/composite.js';
 import { floodFill, getMirroredCoords, hexWithAlpha, setPixel } from '../../utils/pixel-ops.js';
 import { getCirclePixels, getLinePixels, getRectPixels } from '../../utils/shape-ops.js';
+import { createBoxMask, createLassoMask, movePixelsByOffset } from '../../utils/selection.js';
 import { toHex6 } from '../../utils/sheet-io.js';
 import { renderEditorCanvas } from './renderer.js';
 
@@ -22,7 +24,7 @@ export function createCanvasEditor() {
         <span id="status-coords">0, 0</span>
         <span id="status-size">16x16</span>
       </div>
-      <span class="status-hints">, / .: Frame | Space: Play | Arrows: Nudge | R-click: Erase</span>
+      <span class="status-hints">M: Box | Q: Lasso | V: Move | , / .: Frame | Space: Play</span>
       <div class="zoom-controls">
         <button type="button" class="btn btn--xs" id="zoom-out" aria-label="Zoom out">-</button>
         <span id="status-zoom">16x</span>
@@ -41,10 +43,12 @@ export function createCanvasEditor() {
   let historyPushed = false;
   let dragStart = null;
   let basePixels = null;
+  let baseMask = null;
+  let lassoPoints = null;
 
   const paint = () => {
     const s = store.get();
-    renderEditorCanvas(canvas, s);
+    renderEditorCanvas(canvas, s, lassoPoints);
     sizeEl.textContent = `${s.width}x${s.height}`;
     zoomEl.textContent = `${s.zoom}x`;
   };
@@ -58,11 +62,11 @@ export function createCanvasEditor() {
     };
   };
 
-  const stampPoints = (frame, s, pts, color) => {
+  const stampPoints = (pixels, s, pts, color) => {
     let changed = false;
     pts.forEach((pt) => {
       getMirroredCoords(pt.x, pt.y, s.width, s.height, s.mirrorX, s.mirrorY).forEach((m) => {
-        if (setPixel(frame.pixels, s.width, s.height, m.x, m.y, color)) changed = true;
+        if (setPixel(pixels, s.width, s.height, m.x, m.y, color)) changed = true;
       });
     });
     return changed;
@@ -71,33 +75,61 @@ export function createCanvasEditor() {
   const applyTool = (x, y, forceErase = false) => {
     const s = store.get();
     const frame = store.getActiveFrame();
-    if (!frame || x < 0 || y < 0 || x >= s.width || y >= s.height) return;
+    const layer = store.getActiveLayer();
+    if (!frame || !layer || x < 0 || y < 0 || x >= s.width || y >= s.height) return;
 
-    const activeTool = forceErase ? 'eraser' : s.tool;
-    if (activeTool === 'picker') {
-      const picked = frame.pixels[y * s.width + x];
+    const tool = forceErase ? 'eraser' : s.tool;
+    if (tool === 'picker') {
+      const comp = compositeFramePixels(frame, s.width, s.height);
+      const picked = comp[y * s.width + x];
       if (picked) store.patch({ color: toHex6(picked), tool: 'pencil' }, 'ui:change');
       return;
     }
 
+    if (tool === 'box-select' && dragStart) {
+      s.selection = createBoxMask(s.width, s.height, dragStart.x, dragStart.y, x, y);
+      paint();
+      return;
+    }
+
+    if (tool === 'lasso' && lassoPoints) {
+      const last = lassoPoints[lassoPoints.length - 1];
+      if (!last || last.x !== x || last.y !== y) {
+        lassoPoints.push({ x, y });
+        paint();
+      }
+      return;
+    }
+
     if (!historyPushed) {
-      store.pushHistory();
+      const labels = {
+        pencil: 'Draw', eraser: 'Erase', fill: 'Fill',
+        line: 'Line', rect: 'Rectangle', circle: 'Circle', move: 'Move'
+      };
+      store.pushHistory(labels[tool] || 'Edit');
       historyPushed = true;
+    }
+
+    if (tool === 'move' && dragStart && basePixels) {
+      const res = movePixelsByOffset(basePixels, baseMask, s.width, s.height, x - dragStart.x, y - dragStart.y);
+      layer.pixels = res.pixels;
+      s.selection = res.mask;
+      strokeDirty = true;
+      paint();
+      bus.emit('pixels:live', s);
+      return;
     }
 
     const brushColor = hexWithAlpha(s.color, s.brushAlpha);
     let changed = false;
-
-    if (SHAPE_TOOLS[activeTool] && dragStart && basePixels) {
-      frame.pixels = basePixels.slice();
-      const shapePts = SHAPE_TOOLS[activeTool](dragStart.x, dragStart.y, x, y);
-      stampPoints(frame, s, shapePts, brushColor);
+    if (SHAPE_TOOLS[tool] && dragStart && basePixels) {
+      layer.pixels = basePixels.slice();
+      stampPoints(layer.pixels, s, SHAPE_TOOLS[tool](dragStart.x, dragStart.y, x, y), brushColor);
       changed = true;
-    } else if (activeTool === 'fill') {
-      changed = floodFill(frame.pixels, s.width, s.height, x, y, brushColor);
+    } else if (tool === 'fill') {
+      changed = floodFill(layer.pixels, s.width, s.height, x, y, brushColor);
     } else {
-      const color = activeTool === 'eraser' ? '' : brushColor;
-      changed = stampPoints(frame, s, [{ x, y }], color);
+      changed = stampPoints(layer.pixels, s, [{ x, y }], tool === 'eraser' ? '' : brushColor);
     }
 
     if (changed) {
@@ -111,30 +143,42 @@ export function createCanvasEditor() {
     if (e.button !== 0 && e.button !== 2) return;
     canvas.setPointerCapture(e.pointerId);
     const s = store.get();
-    const frame = store.getActiveFrame();
+    const layer = store.getActiveLayer();
     const pos = getPixelPos(e);
     isDrawing = true;
     strokeDirty = false;
     historyPushed = false;
     dragStart = pos;
-    basePixels = SHAPE_TOOLS[s.tool] && frame ? frame.pixels.slice() : null;
-    applyTool(pos.x, pos.y, e.button === 2);
+    basePixels = (SHAPE_TOOLS[s.tool] || s.tool === 'move') && layer ? layer.pixels.slice() : null;
+    baseMask = s.tool === 'move' && s.selection ? s.selection.slice() : null;
+    lassoPoints = s.tool === 'lasso' ? [pos] : null;
+    applyTool(clamp(pos.x, 0, s.width - 1), clamp(pos.y, 0, s.height - 1), e.button === 2);
   });
 
   canvas.addEventListener('pointermove', (e) => {
     const pos = getPixelPos(e);
     const s = store.get();
-    coordsEl.textContent = `${clamp(pos.x, 0, s.width - 1)}, ${clamp(pos.y, 0, s.height - 1)}`;
+    const cx = clamp(pos.x, 0, s.width - 1);
+    const cy = clamp(pos.y, 0, s.height - 1);
+    coordsEl.textContent = `${cx}, ${cy}`;
     if (!isDrawing || s.tool === 'fill' || s.tool === 'picker') return;
-    applyTool(clamp(pos.x, 0, s.width - 1), clamp(pos.y, 0, s.height - 1), e.buttons === 2);
+    applyTool(cx, cy, e.buttons === 2);
   });
 
   const endStroke = () => {
     if (!isDrawing) return;
+    const s = store.get();
+    if (lassoPoints && lassoPoints.length >= 2) {
+      s.selection = createLassoMask(s.width, s.height, lassoPoints);
+      lassoPoints = null;
+      paint();
+    }
     isDrawing = false;
     historyPushed = false;
     dragStart = null;
     basePixels = null;
+    baseMask = null;
+    lassoPoints = null;
     if (strokeDirty) {
       strokeDirty = false;
       store.emitChange('frames:change');

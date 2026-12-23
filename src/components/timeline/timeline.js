@@ -19,6 +19,8 @@ export function createTimeline() {
       <button type="button" class="btn btn--sm" id="frame-right" title="Move frame right">&rarr;</button>
       <button type="button" class="btn btn--sm" id="frame-flip-x" title="Flip frame horizontally">Flip H</button>
       <button type="button" class="btn btn--sm" id="frame-flip-y" title="Flip frame vertically">Flip V</button>
+      <button type="button" class="btn btn--sm" id="frames-all-on" title="Enable all frames in preview">All On</button>
+      <button type="button" class="btn btn--sm" id="frames-solo-row" title="Preview only active frame's row">Solo Row</button>
     </div>
     <div class="timeline__strip" id="frame-strip"></div>
   `;
@@ -44,11 +46,22 @@ export function createTimeline() {
     thumbCanvases = [];
 
     s.frames.forEach((frame, idx) => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `frame-card ${idx === s.activeFrameIndex ? 'is-active' : ''}`;
+      const enabled = frame.enabled !== false;
+      const card = document.createElement('div');
+      card.className = `frame-card ${idx === s.activeFrameIndex ? 'is-active' : ''} ${enabled ? '' : 'is-muted'}`;
       card.dataset.index = String(idx);
-      card.title = `Frame ${idx + 1}`;
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.title = `Frame ${idx + 1} (${enabled ? 'enabled' : 'disabled'} in preview)`;
+
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = `frame-toggle ${enabled ? 'is-on' : ''}`;
+      toggle.dataset.toggleIndex = String(idx);
+      toggle.title = enabled ? 'Disable in preview' : 'Enable in preview';
+      toggle.setAttribute('aria-label', `Toggle frame ${idx + 1} in preview`);
+      toggle.setAttribute('aria-pressed', String(enabled));
+      toggle.textContent = enabled ? '✓' : '×';
 
       const thumb = document.createElement('canvas');
       thumb.className = 'frame-thumb checkerboard';
@@ -59,6 +72,7 @@ export function createTimeline() {
       label.className = 'frame-index mono';
       label.textContent = String(idx + 1);
 
+      card.appendChild(toggle);
       card.appendChild(thumb);
       card.appendChild(label);
       strip.appendChild(card);
@@ -68,22 +82,39 @@ export function createTimeline() {
   const stepActiveFrame = (delta) => {
     const s = store.get();
     if (s.frames.length <= 1) return;
-    const next = (s.activeFrameIndex + delta + s.frames.length) % s.frames.length;
-    store.patch({ activeFrameIndex: next }, 'frames:change');
+    store.patch({ activeFrameIndex: (s.activeFrameIndex + delta + s.frames.length) % s.frames.length }, 'frames:change');
   };
 
   const flipActive = (axis) => {
     const s = store.get();
-    const frame = store.getActiveFrame();
-    if (!frame) return;
-    store.pushHistory();
-    frame.pixels = flipFramePixels(frame.pixels, s.width, s.height, axis);
+    const layer = store.getActiveLayer();
+    if (!layer) return;
+    store.pushHistory(axis === 'x' ? 'Flip H' : 'Flip V');
+    layer.pixels = flipFramePixels(layer.pixels, s.width, s.height, axis);
     store.emitChange('frames:change');
   };
 
   strip.addEventListener('click', (e) => {
+    const toggle = e.target.closest('.frame-toggle');
+    if (toggle) {
+      e.stopPropagation();
+      const idx = Number(toggle.dataset.toggleIndex);
+      const frame = store.get().frames[idx];
+      if (!frame) return;
+      frame.enabled = frame.enabled === false;
+      store.emitChange('frames:change');
+      return;
+    }
     const card = e.target.closest('.frame-card');
     if (!card) return;
+    store.patch({ activeFrameIndex: Number(card.dataset.index) }, 'frames:change');
+  });
+
+  strip.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const card = e.target.closest('.frame-card');
+    if (!card || e.target.closest('.frame-toggle')) return;
+    e.preventDefault();
     store.patch({ activeFrameIndex: Number(card.dataset.index) }, 'frames:change');
   });
 
@@ -92,9 +123,25 @@ export function createTimeline() {
   el.querySelector('#frame-flip-x').addEventListener('click', () => flipActive('x'));
   el.querySelector('#frame-flip-y').addEventListener('click', () => flipActive('y'));
 
+  el.querySelector('#frames-all-on').addEventListener('click', () => {
+    store.get().frames.forEach((f) => { f.enabled = true; });
+    store.emitChange('frames:change');
+  });
+
+  el.querySelector('#frames-solo-row').addEventListener('click', () => {
+    const s = store.get();
+    const cols = s.sheetLayout?.cols >= 1 ? s.sheetLayout.cols : 1;
+    const row = Math.floor(s.activeFrameIndex / cols);
+    const start = row * cols;
+    const end = start + cols - 1;
+    s.frames.forEach((f, i) => { f.enabled = i >= start && i <= end; });
+    store.emitChange('frames:change');
+    bus.emit('toast', { message: `Previewing row ${row + 1} (${cols} frame${cols > 1 ? 's' : ''})` });
+  });
+
   el.querySelector('#frame-add').addEventListener('click', () => {
     const s = store.get();
-    store.pushHistory();
+    store.pushHistory('Add Frame');
     s.frames.splice(s.activeFrameIndex + 1, 0, createFrame(s.width, s.height));
     s.activeFrameIndex += 1;
     store.emitChange('frames:change');
@@ -103,19 +150,16 @@ export function createTimeline() {
   el.querySelector('#frame-dup').addEventListener('click', () => {
     const s = store.get();
     const cur = s.frames[s.activeFrameIndex];
-    store.pushHistory();
-    s.frames.splice(s.activeFrameIndex + 1, 0, createFrame(s.width, s.height, cur.pixels));
+    store.pushHistory('Duplicate Frame');
+    s.frames.splice(s.activeFrameIndex + 1, 0, createFrame(s.width, s.height, null, true, cur.layers));
     s.activeFrameIndex += 1;
     store.emitChange('frames:change');
   });
 
   el.querySelector('#frame-del').addEventListener('click', () => {
     const s = store.get();
-    if (s.frames.length <= 1) {
-      bus.emit('toast', { message: 'Keep at least one frame.' });
-      return;
-    }
-    store.pushHistory();
+    if (s.frames.length <= 1) return bus.emit('toast', { message: 'Keep at least one frame.' });
+    store.pushHistory('Delete Frame');
     s.frames.splice(s.activeFrameIndex, 1);
     s.activeFrameIndex = Math.max(0, Math.min(s.activeFrameIndex, s.frames.length - 1));
     store.emitChange('frames:change');
@@ -123,11 +167,10 @@ export function createTimeline() {
 
   const moveFrame = (dir) => {
     const s = store.get();
-    const from = s.activeFrameIndex;
-    const to = from + dir;
+    const to = s.activeFrameIndex + dir;
     if (to < 0 || to >= s.frames.length) return;
-    store.pushHistory();
-    const [item] = s.frames.splice(from, 1);
+    store.pushHistory('Reorder Frame');
+    const [item] = s.frames.splice(s.activeFrameIndex, 1);
     s.frames.splice(to, 0, item);
     s.activeFrameIndex = to;
     store.emitChange('frames:change');

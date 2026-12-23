@@ -2,6 +2,7 @@ import { bus } from '../../core/event-bus.js';
 import { store } from '../../core/store.js';
 import { clamp } from '../../core/state-helpers.js';
 import { drawFrameToContext } from '../../utils/pixel-ops.js';
+import { getPlayableIndices, getRangeBounds, stepPlaybackCursor } from '../../utils/playback.js';
 
 export function createPreviewPanel() {
   const el = document.createElement('aside');
@@ -58,27 +59,19 @@ export function createPreviewPanel() {
   const rangeStartEl = q('#range-start');
   const rangeEndEl = q('#range-end');
 
-  let previewIdx = 0;
+  let cursor = 0;
   let dir = 1;
   let rafId = null;
   let lastTime = 0;
 
-  const getBounds = (s) => {
-    const max = Math.max(0, s.frames.length - 1);
-    const start = clamp(Number(s.rangeStart) || 0, 0, max);
-    const end = s.rangeEnd === null ? max : clamp(Number(s.rangeEnd), start, max);
-    return { start, end };
-  };
-
   const drawPreview = () => {
     const s = store.get();
-    const total = s.frames.length;
-    if (total === 0) return;
-    if (!s.isPlaying) {
-      previewIdx = s.activeFrameIndex;
-    } else {
-      const { start, end } = getBounds(s);
-      previewIdx = clamp(previewIdx, start, end);
+    if (s.frames.length === 0) return;
+    const playable = getPlayableIndices(s.frames, s.rangeStart, s.rangeEnd);
+    let activeIdx = s.activeFrameIndex;
+    if (s.isPlaying && playable.length > 0) {
+      cursor = clamp(cursor, 0, playable.length - 1);
+      activeIdx = playable[cursor];
     }
 
     const scale = s.previewZoom;
@@ -88,15 +81,16 @@ export function createPreviewPanel() {
       canvas.width = w;
       canvas.height = h;
     }
-
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, w, h);
-    drawFrameToContext(ctx, s.frames[previewIdx], s.width, s.height, scale, 1);
+    drawFrameToContext(ctx, s.frames[activeIdx], s.width, s.height, scale, 1);
 
-    frameLabel.textContent = `${previewIdx + 1} / ${total}`;
+    frameLabel.textContent = playable.length > 0
+      ? `F${activeIdx + 1} (${playable.length} on)`
+      : `F${activeIdx + 1} (0 on)`;
     dimLabel.textContent = `${s.width}x${s.height}`;
-    bus.emit('preview:frame', previewIdx);
+    bus.emit('preview:frame', activeIdx);
   };
 
   const stopLoop = () => {
@@ -108,26 +102,16 @@ export function createPreviewPanel() {
 
   const tick = (now) => {
     const s = store.get();
-    const { start, end } = getBounds(s);
-    if (!s.isPlaying || end <= start) {
+    const playable = getPlayableIndices(s.frames, s.rangeStart, s.rangeEnd);
+    if (!s.isPlaying || playable.length <= 1) {
       stopLoop();
       return;
     }
-    const interval = 1000 / Math.max(1, s.fps);
-    if (now - lastTime >= interval) {
+    if (now - lastTime >= 1000 / Math.max(1, s.fps)) {
       lastTime = now;
-      if (s.playMode === 'ping-pong') {
-        previewIdx += dir;
-        if (previewIdx >= end) {
-          previewIdx = end;
-          dir = -1;
-        } else if (previewIdx <= start) {
-          previewIdx = start;
-          dir = 1;
-        }
-      } else {
-        previewIdx = previewIdx >= end ? start : previewIdx + 1;
-      }
+      const step = stepPlaybackCursor(cursor, playable.length, s.playMode, dir);
+      cursor = step.cursor;
+      dir = step.dir;
       drawPreview();
     }
     rafId = requestAnimationFrame(tick);
@@ -135,8 +119,8 @@ export function createPreviewPanel() {
 
   const ensureLoop = () => {
     const s = store.get();
-    const { start, end } = getBounds(s);
-    if (s.isPlaying && end > start) {
+    const playable = getPlayableIndices(s.frames, s.rangeStart, s.rangeEnd);
+    if (s.isPlaying && playable.length > 1) {
       if (rafId === null) {
         lastTime = performance.now();
         rafId = requestAnimationFrame(tick);
@@ -148,8 +132,7 @@ export function createPreviewPanel() {
 
   const syncControls = () => {
     const s = store.get();
-    const total = s.frames.length;
-    const { start, end } = getBounds(s);
+    const { start, end } = getRangeBounds(s.frames.length, s.rangeStart, s.rangeEnd);
     playBtn.textContent = s.isPlaying ? 'Pause' : 'Play';
     modeBtn.textContent = s.playMode === 'ping-pong' ? 'Bounce' : 'Loop';
     modeBtn.classList.toggle('is-on', s.playMode === 'ping-pong');
@@ -157,8 +140,8 @@ export function createPreviewPanel() {
     fpsValue.textContent = String(s.fps);
     scaleSlider.value = s.previewZoom;
     scaleValue.textContent = `${s.previewZoom}x`;
-    rangeStartEl.max = String(total);
-    rangeEndEl.max = String(total);
+    rangeStartEl.max = String(s.frames.length);
+    rangeEndEl.max = String(s.frames.length);
     rangeStartEl.value = String(start + 1);
     rangeEndEl.value = String(end + 1);
     drawPreview();
@@ -167,9 +150,8 @@ export function createPreviewPanel() {
 
   playBtn.addEventListener('click', () => store.patch({ isPlaying: !store.get().isPlaying }, 'ui:change'));
   modeBtn.addEventListener('click', () => {
-    const next = store.get().playMode === 'ping-pong' ? 'loop' : 'ping-pong';
     dir = 1;
-    store.patch({ playMode: next }, 'ui:change');
+    store.patch({ playMode: store.get().playMode === 'ping-pong' ? 'loop' : 'ping-pong' }, 'ui:change');
   });
   fpsSlider.addEventListener('input', () => store.patch({ fps: clamp(Number(fpsSlider.value) || 8, 1, 24) }, 'ui:change'));
   scaleSlider.addEventListener('input', () => store.patch({ previewZoom: clamp(Number(scaleSlider.value) || 4, 1, 16) }, 'ui:change'));
@@ -178,7 +160,7 @@ export function createPreviewPanel() {
     const max = Math.max(0, store.get().frames.length - 1);
     const rs = clamp((Number(rangeStartEl.value) || 1) - 1, 0, max);
     const re = clamp((Number(rangeEndEl.value) || max + 1) - 1, rs, max);
-    previewIdx = rs;
+    cursor = 0;
     store.patch({ rangeStart: rs, rangeEnd: re === max ? null : re }, 'ui:change');
   };
   rangeStartEl.addEventListener('change', updateRange);

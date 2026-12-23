@@ -32,6 +32,9 @@ export function defaultState() {
     mirrorY: false,
     sheetLayout: null,
     activeFrameIndex: 0,
+    activeLayerIndex: 0,
+    selection: null,
+    clipboard: null,
     frames: [createStarterFrame(width, height)]
   };
 }
@@ -41,9 +44,11 @@ function normalizeParsed(parsed) {
   const height = clampFrameSize(parsed.height);
   const frames =
     Array.isArray(parsed.frames) && parsed.frames.length > 0
-      ? parsed.frames.map((f) => createFrame(width, height, f.pixels))
+      ? parsed.frames.map((f) => createFrame(width, height, f.pixels, f.enabled !== false, f.layers))
       : [createStarterFrame(width, height)];
   const activeFrameIndex = clamp(Number(parsed.activeFrameIndex) || 0, 0, frames.length - 1);
+  const maxLayer = Math.max(0, frames[activeFrameIndex].layers.length - 1);
+  const activeLayerIndex = clamp(Number(parsed.activeLayerIndex) || 0, 0, maxLayer);
   return {
     ...defaultState(),
     width,
@@ -59,6 +64,9 @@ function normalizeParsed(parsed) {
     mirrorY: Boolean(parsed.mirrorY),
     sheetLayout: parsed.sheetLayout && typeof parsed.sheetLayout === 'object' ? parsed.sheetLayout : null,
     activeFrameIndex,
+    activeLayerIndex,
+    selection: null,
+    clipboard: null,
     frames
   };
 }
@@ -92,6 +100,7 @@ export function persistState(s) {
     mirrorY: s.mirrorY,
     sheetLayout: s.sheetLayout,
     activeFrameIndex: s.activeFrameIndex,
+    activeLayerIndex: s.activeLayerIndex,
     frames: s.frames
   };
   idbSave(payload);

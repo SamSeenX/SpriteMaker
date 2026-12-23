@@ -1,5 +1,28 @@
 # CHANGELOG.md
 
+## [1.3.1] - 2026-12-23
+
+### Added
+- Undo History panel in the right rail showing labeled recent edits with click-to-restore time travel and Undo/Redo buttons.
+
+### Fixed
+- Arrow-key nudging now moves both the selected pixels and the selection outline mask together when a selection is active.
+
+## [1.3.0] - 2026-12-23
+
+### Added
+- Multi-layer frame system (`layers` per frame) with automatic migration for existing single-layer saves and a Layers panel (add, duplicate, delete, reorder, visibility toggle).
+- Box Select (`M`), Lasso Select (`Q`), and Move (`V`) tools with dashed selection outline on the canvas.
+- Copy (`Ctrl+C`), Cut (`Ctrl+X`), Paste (`Ctrl+V`), and Deselect (`Ctrl+D` / `Esc`) across layers and frames.
+- Unit tests for layer compositing, legacy migration, box/lasso masks, copy/cut/paste, and move.
+
+## [1.2.1] - 2026-12-23
+
+### Added
+- Per-frame enable/disable toggle (`✓` / `×`) on timeline thumbnails so multiple animation sets can live in one sprite sheet while previewing only selected frames.
+- **All On** and **Solo Row** buttons in the timeline to quickly reset or preview one row/direction of a multi-row sheet.
+- Extracted `src/utils/playback.js` for clean enabled-frame loop/ping-pong stepping and added unit tests.
+
 ## [1.2.0] - 2026-12-23
 
 ### Added
